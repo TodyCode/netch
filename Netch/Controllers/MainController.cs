@@ -57,7 +57,14 @@ public static class MainController
                 // Start Server Controller to get a local socks5 server
                 Log.Debug("Server Information: {Data}", $"{server.Type} {server.MaskedData()}");
 
-                ServerController = new V2rayController();
+                if (server is Hysteria2Server)
+                {
+                    ServerController = new Hysteria2Controller();
+                }
+                else
+                {
+                    ServerController = new V2rayController();
+                }
                 Global.MainForm.StatusText(i18N.TranslateFormat("Starting {0}", ServerController.Name));
 
                 TryReleaseTcpPort(ServerController.Socks5LocalPort(), "Socks5");

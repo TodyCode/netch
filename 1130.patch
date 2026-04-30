@@ -1,0 +1,24 @@
+From b337eab849e02291f64e85f3c9c35054778dbee4 Mon Sep 17 00:00:00 2001
+From: David Grinberg <green.grinya@gmail.com>
+Date: Tue, 19 Mar 2024 15:34:18 +0400
+Subject: [PATCH] Update WaitGroup.cpp
+
+---
+ RouteHelper/WaitGroup.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/RouteHelper/WaitGroup.cpp b/RouteHelper/WaitGroup.cpp
+index e850ae1608..a2b8d18f3a 100644
+--- a/RouteHelper/WaitGroup.cpp
++++ b/RouteHelper/WaitGroup.cpp
+@@ -8,7 +8,10 @@ void WaitGroup::Add(int size)
+ void WaitGroup::Done()
+ {
+ 	if (--this->counter <= 0)
++	{
++		std::scoped_lock lock(this->mutex);
+ 		this->condition.notify_all();
++	}
+ }
+ 
+ void WaitGroup::Wait()

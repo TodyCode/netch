@@ -1,0 +1,30 @@
+﻿Bump MaxMind.GeoIP2 from 5.1.0 to 5.4.1
+Bump HMBSbige.SingleInstance from 6.0.0 to 6.0.1
+Bump Fody from 6.6.4 to 6.9.3
+Bump coverlet.collector from 3.2.0 to 10.0.0
+Bump ConfigureAwait.Fody and Fody
+Bump andstor/file-existence-action from 2 to 3
+Bump softprops/action-gh-release from 1 to 3
+Bump microsoft/setup-msbuild from 1.3.1 to 3.0.0
+Bump actions/upload-artifact from 3 to 7
+updateUpdate Netch.csproj
+Bump actions/upload-artifact from 3 to 6
+Bump actions/cache from 3 to 5
+Bump actions/checkout from 3 to 6
+feat: Add xhttp, reality, and build script
+Bump actions/upload-artifact from 3 to 5
+Fixed Stopped bug in windows 24H2
+Bump actions/stale from 7 to 10
+Bump actions/setup-go from 3 to 6
+Bump actions/checkout from 3 to 5
+Bump golang.org/x/net from 0.0.0-20210226172049-e18ecbb05110 to 0.38.0 in /Other/aiodns
+Bump golang.org/x/net from 0.0.0-20210226172049-e18ecbb05110 to 0.36.0 in /Other/aiodns
+Modify the Readme file
+bug fix
+Bump golang.org/x/net from 0.0.0-20210226172049-e18ecbb05110 to 0.23.0 in /Other/aiodns
+Fix potential deadlock in WaitGroup
+Bump softprops/action-gh-release from 1 to 2
+Bump microsoft/setup-msbuild from 1.3.1 to 2.0.0
+Bump andstor/file-existence-action from 2 to 3
+Bump microsoft/setup-msbuild from 1.3.1 to 1.3.2
+Bump actions/cache from 3 to 4

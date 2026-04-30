@@ -1,4 +1,4 @@
-﻿using System.Net.Sockets;
+using System.Net.Sockets;
 using System.Text.Json.Serialization;
 using Netch.Utils;
 
@@ -82,7 +82,8 @@ public abstract class Server : ICloneable
                 {
                     try
                     {
-                        return Global.Settings.ServerTCPing ? Utils.Utils.TCPingAsync(destination, Port) : Utils.Utils.ICMPingAsync(destination);
+                        var isUdpOnly = Type == "Hysteria2" || Type == "WireGuard";
+                        return Global.Settings.ServerTCPing && !isUdpOnly ? Utils.Utils.TCPingAsync(destination, Port) : Utils.Utils.ICMPingAsync(destination);
                     }
                     catch (Exception)
                     {

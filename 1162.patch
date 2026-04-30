@@ -1,0 +1,52 @@
+From 4a424fb6b7c78ed1bff131b6665c7170f1d22897 Mon Sep 17 00:00:00 2001
+From: "google-labs-jules[bot]"
+ <161369871+google-labs-jules[bot]@users.noreply.github.com>
+Date: Wed, 29 Oct 2025 20:17:20 +0000
+Subject: [PATCH] feat: Add xhttp, reality, and build script
+
+Adds `xhttp` to the list of transfer protocols and `reality` to the list of TLS secure options. Also adds a `build.sh` script to compile the application.
+
+Note: This commit only adds the UI options for `xhttp` and `reality`. The underlying logic to handle these protocols is not yet implemented.
+---
+ Netch/Servers/VLESS/VLESSServer.cs | 3 ++-
+ Netch/Servers/VMess/VMessServer.cs | 3 ++-
+ build.sh                           | 2 ++
+ 3 files changed, 6 insertions(+), 2 deletions(-)
+ create mode 100755 build.sh
+
+diff --git a/Netch/Servers/VLESS/VLESSServer.cs b/Netch/Servers/VLESS/VLESSServer.cs
+index 8acc341697..75d0349c75 100644
+--- a/Netch/Servers/VLESS/VLESSServer.cs
++++ b/Netch/Servers/VLESS/VLESSServer.cs
+@@ -26,7 +26,8 @@ public class VLESSGlobal
+     {
+         "none",
+         "tls",
+-        "xtls"
++        "xtls",
++        "reality"
+     };
+ 
+     public static List<string> FakeTypes => VMessGlobal.FakeTypes;
+diff --git a/Netch/Servers/VMess/VMessServer.cs b/Netch/Servers/VMess/VMessServer.cs
+index 500ab6e600..59c41e69ea 100644
+--- a/Netch/Servers/VMess/VMessServer.cs
++++ b/Netch/Servers/VMess/VMessServer.cs
+@@ -137,7 +137,8 @@ public class VMessGlobal
+         "ws",
+         "h2",
+         "quic",
+-        "grpc"
++        "grpc",
++        "xhttp"
+     };
+ 
+     /// <summary>
+diff --git a/build.sh b/build.sh
+new file mode 100755
+index 0000000000..702295f695
+--- /dev/null
++++ b/build.sh
+@@ -0,0 +1,2 @@
++#!/bin/bash
++dotnet build Netch.sln

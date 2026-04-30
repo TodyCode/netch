@@ -1,0 +1,103 @@
+using System.Web;
+using Netch.Interfaces;
+using Netch.Models;
+
+namespace Netch.Servers;
+
+public class Hysteria2Util : IServerUtil
+{
+    public ushort Priority { get; } = 3;
+    public string TypeName { get; } = "Hysteria2";
+    public string FullName { get; } = "Hysteria 2";
+    public string ShortName { get; } = "HY2";
+    public string[] UriScheme { get; } = { "hy2", "hysteria2" };
+    public Type ServerType { get; } = typeof(Hysteria2Server);
+
+    public void Edit(Server s)
+    {
+        new Hysteria2Form((Hysteria2Server)s).ShowDialog();
+    }
+
+    public void Create()
+    {
+        new Hysteria2Form().ShowDialog();
+    }
+
+    public string GetShareLink(Server s)
+    {
+        var server = (Hysteria2Server)s;
+        var query = new List<string>();
+        if (!string.IsNullOrEmpty(server.Sni)) query.Add($"sni={HttpUtility.UrlEncode(server.Sni)}");
+        if (server.Insecure) query.Add("insecure=1");
+        if (!string.IsNullOrEmpty(server.Obfs)) query.Add($"obfs={HttpUtility.UrlEncode(server.Obfs)}");
+        if (!string.IsNullOrEmpty(server.ObfsPassword)) query.Add($"obfs-password={HttpUtility.UrlEncode(server.ObfsPassword)}");
+
+        var qs = string.Join("&", query);
+        var auth = string.IsNullOrEmpty(server.Auth) ? "" : $"{HttpUtility.UrlEncode(server.Auth)}@";
+        var remark = string.IsNullOrEmpty(server.Remark) ? "" : $"#{HttpUtility.UrlEncode(server.Remark)}";
+        
+        return $"hy2://{auth}{server.Hostname}:{server.Port}/?{qs}{remark}";
+    }
+
+    public IServerController GetController()
+    {
+        return new Hysteria2Controller();
+    }
+
+    public IEnumerable<Server> ParseUri(string text)
+    {
+        var parsed = new Hysteria2Server();
+        if (text.StartsWith("hy2://"))
+            text = text.Substring(6);
+        else if (text.StartsWith("hysteria2://"))
+            text = text.Substring(12);
+        else
+            throw new FormatException();
+
+        if (text.Contains("#"))
+        {
+            parsed.Remark = HttpUtility.UrlDecode(text.Substring(text.IndexOf("#") + 1));
+            text = text.Substring(0, text.IndexOf("#"));
+        }
+
+        string qs = "";
+        if (text.Contains("?"))
+        {
+            qs = text.Substring(text.IndexOf("?") + 1);
+            text = text.Substring(0, text.IndexOf("?"));
+        }
+
+        if (text.EndsWith("/")) text = text.Substring(0, text.Length - 1);
+
+        if (text.Contains("@"))
+        {
+            parsed.Auth = HttpUtility.UrlDecode(text.Substring(0, text.IndexOf("@")));
+            text = text.Substring(text.IndexOf("@") + 1);
+        }
+
+        var hostPort = text.Split(':');
+        if (hostPort.Length == 2)
+        {
+            parsed.Hostname = hostPort[0];
+            parsed.Port = ushort.Parse(hostPort[1]);
+        }
+        else
+            throw new FormatException();
+
+        if (!string.IsNullOrEmpty(qs))
+        {
+            var query = HttpUtility.ParseQueryString(qs);
+            parsed.Sni = query.Get("sni") ?? "";
+            parsed.Insecure = query.Get("insecure") == "1" || query.Get("insecure") == "true";
+            parsed.Obfs = query.Get("obfs") ?? "";
+            parsed.ObfsPassword = query.Get("obfs-password") ?? "";
+        }
+
+        return new[] { parsed };
+    }
+
+    public bool CheckServer(Server s)
+    {
+        return true;
+    }
+}
