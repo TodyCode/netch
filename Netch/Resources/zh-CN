@@ -189,6 +189,15 @@
 
     "Profile": "配置名",
     "Profiles": "配置",
+    "Add profile": "新增预设",
+    "Delete profile": "删除预设",
+    "Delete profile {0}?": "确定删除预设 {0} 吗？",
+    "Rename profile": "修改预设备注",
+    "Batch delete": "批量删除",
+    "Delete selected ({0})": "删除选中 ({0})",
+    "Select all": "全选",
+    "Deselect all": "取消全选",
+    "Delete {0} selected profiles?": "确定删除选中的 {0} 个预设吗？",
     "None": "无",
 
     "Show": "显示",

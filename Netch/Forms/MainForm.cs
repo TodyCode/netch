@@ -31,6 +31,9 @@ public partial class MainForm : Form
     public MainForm()
     {
         InitializeComponent();
+        ServerComboBox.SelectedIndexChanged += (_, _) => RestoreRunningServer();
+        ServerComboBox.DropDownClosed += (_, _) => RestoreRunningServer();
+        ServerComboBox.DropDown += ServerComboBox_DropDown;
         NotifyIcon.Icon = Icon = Resources.icon;
 
         AddAddServerToolStripMenuItems();
@@ -88,8 +91,7 @@ public partial class MainForm : Form
         LoadProfiles();
 
         // 检查更新
-        if (Global.Settings.CheckUpdateWhenOpened)
-            CheckUpdateAsync().Forget();
+
 
         // 检查订阅更新
         if (Global.Settings.UpdateServersWhenOpened)
@@ -108,10 +110,50 @@ public partial class MainForm : Form
         _numberBoxX = _numberBoxWidth * 9;
         _numberBoxWrap = _numberBoxWidth / 30;
 
-        _configurationGroupBoxHeight = ConfigurationGroupBox.Height;
-        _profileConfigurationHeight = ConfigurationGroupBox.Controls[0].Height / 3; // 因为 AutoSize, 所以得到的是Controls的总高度
-        _profileGroupBoxPaddingHeight = ProfileGroupBox.Height - ProfileTable.Height;
-        _profileTableHeight = ProfileTable.Height;
+        _profileTableHeight = ScaleProfilePixel(43);
+        ProfileTable.AutoSize = false;
+        ProfileTable.Dock = DockStyle.None;
+        ProfileGroupBox.Controls.Remove(ProfileTable);
+        ProfileGroupBox.Padding = ConfigurationGroupBox.Padding;
+
+        _profileScrollPanel = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
+        _profileScrollPanel.Controls.Add(ProfileTable);
+        ProfileTable.Location = Point.Empty;
+
+        // Keep the native GroupBox caption and border; place buttons inside to avoid clipping.
+        var header = new FlowLayoutPanel
+        {
+            Name = "ProfileHeader", Dock = DockStyle.Fill, WrapContents = false,
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = Padding.Empty,
+            FlowDirection = FlowDirection.LeftToRight
+        };
+        _addProfileButton = CreateProfileHeaderButton("AddProfileButton", "+");
+        _batchDeleteButton = CreateProfileHeaderButton("BatchDeleteProfileButton", "\u00d7");
+        _batchDeleteButton.ForeColor = Color.Red;
+        _profileToolbarTips = new ToolTip(components);
+        _selectAllProfilesButton = CreateProfileHeaderButton("SelectAllProfilesButton", "Select all");
+        _cancelBatchButton = CreateProfileHeaderButton("CancelBatchProfileButton", "Cancel");
+        _addProfileButton.Click += (_, _) => RunProfileActionAsync(AddProfileAsync).Forget();
+        _batchDeleteButton.Click += (_, _) => RunProfileActionAsync(BatchDeleteProfilesAsync).Forget();
+        _selectAllProfilesButton.Click += (_, _) => ToggleAllProfileSelection();
+        _cancelBatchButton.Click += (_, _) => SetProfileBatchMode(false);
+        header.Controls.AddRange(new Control[] { _addProfileButton, _batchDeleteButton,
+            _selectAllProfilesButton, _cancelBatchButton });
+        var headerHeight = Math.Max(ScaleProfilePixel(30), _addProfileButton.GetPreferredSize(Size.Empty).Height + ScaleProfilePixel(4));
+        var layout = new TableLayoutPanel
+        {
+            Name = "ProfileSectionLayout", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
+            Margin = Padding.Empty
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, headerHeight));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(header, 0, 0);
+        layout.Controls.Add(_profileScrollPanel, 0, 1);
+        ProfileGroupBox.Controls.Add(layout);
+        _profileGroupBoxPaddingHeight = ProfileGroupBox.Height - ProfileGroupBox.DisplayRectangle.Height + headerHeight;
+        UpdateProfileToolbar();
+        flowLayoutPanel1.WrapContents = false;
     }
 
     private void TranslateControls()
@@ -191,7 +233,8 @@ public partial class MainForm : Form
 
         UsedBandwidthLabel.Text = $@"{i18N.Translate("Used", ": ")}0 KB";
         State = State;
-        VersionLabel.Text = UpdateChecker.Version;
+        UpdateProfileToolbar();
+
     }
 
     #endregion
@@ -321,31 +364,6 @@ public partial class MainForm : Form
 
     #region Options
 
-    private async void CheckForUpdatesToolStripMenuItem_Click(object sender, EventArgs e)
-    {
-        void OnNewVersionNotFound(object? o, EventArgs? args)
-        {
-            NotifyTip(i18N.Translate("Already latest version"));
-        }
-
-        void OnNewVersionFoundFailed(object? o, EventArgs? args)
-        {
-            NotifyTip(i18N.Translate("Check for update failed"), info: false);
-        }
-
-        try
-        {
-            UpdateChecker.NewVersionNotFound += OnNewVersionNotFound;
-            UpdateChecker.NewVersionFoundFailed += OnNewVersionFoundFailed;
-            await CheckUpdateAsync();
-        }
-        finally
-        {
-            UpdateChecker.NewVersionNotFound -= OnNewVersionNotFound;
-            UpdateChecker.NewVersionFoundFailed -= OnNewVersionFoundFailed;
-        }
-    }
-
     private void OpenDirectoryToolStripMenuItem_Click(object sender, EventArgs e)
     {
         Utils.Utils.Open(".\\");
@@ -411,94 +429,6 @@ public partial class MainForm : Form
     private void ForceExitToolStripMenuItem_Click(object sender, EventArgs e)
     {
         Exit(true);
-    }
-
-    private void VersionLabel_Click(object sender, EventArgs e)
-    {
-        Utils.Utils.Open($"https://github.com/{UpdateChecker.Owner}/{UpdateChecker.Repo}/releases");
-    }
-
-    private async void NewVersionLabel_Click(object sender, EventArgs e)
-    {
-        if (ModifierKeys == Keys.Control || !UpdateChecker.LatestRelease!.assets.Any())
-        {
-            Utils.Utils.Open(UpdateChecker.LatestVersionUrl!);
-            return;
-        }
-
-        if (MessageBoxX.Show(i18N.Translate($"Download and install now?\n\n{UpdateChecker.GetLatestReleaseContent()}"), confirm: true) !=
-            DialogResult.OK)
-            return;
-
-        NotifyTip(i18N.Translate("Start downloading new version"));
-        NewVersionLabel.Enabled = false;
-        NewVersionLabel.Text = "...";
-
-        try
-        {
-            var progress = new Progress<int>();
-            progress.ProgressChanged += (_, percentage) => { NewVersionLabel.Text = $"{percentage}%"; };
-
-            string downloadDirectory = Path.Combine(Global.NetchDir, "data");
-
-            var (updateFileName, sha256) = UpdateChecker.GetLatestUpdateFileNameAndHash();
-            var updateFileUrl = UpdateChecker.LatestRelease.assets[0].browser_download_url!;
-
-            var updateFileFullName = Path.Combine(downloadDirectory, updateFileName);
-            var updater = new Updater(updateFileFullName, Global.NetchDir);
-
-            var downloaded = false;
-            if (File.Exists(updateFileFullName))
-            {
-                var fileHash = await Utils.Utils.Sha256CheckSumAsync(updateFileFullName);
-                if (fileHash == sha256)
-                    downloaded = true;
-                else
-                    File.Delete(updateFileFullName);
-            }
-
-            if (!downloaded)
-            {
-                try
-                {
-                    await WebUtil.DownloadFileAsync(updateFileUrl, updateFileFullName, progress);
-                }
-                catch (Exception e1)
-                {
-                    Log.Warning(e1, "Download Update File Failed");
-                    throw new MessageException($"Download Update File Failed: {e1.Message}");
-                }
-
-                var fileHash = await Utils.Utils.Sha256CheckSumAsync(updateFileFullName);
-                if (fileHash != sha256)
-                    throw new MessageException(i18N.Translate("The downloaded file has the wrong hash"));
-            }
-
-            await StopAsync();
-            await Configuration.SaveAsync();
-
-            // Update
-            await Task.Run(updater.ApplyUpdate);
-
-            // release mutex, exit
-            Program.SingleInstance.Dispose();
-            Process.Start(Global.NetchExecutable);
-            Environment.Exit(0);
-        }
-        catch (MessageException exception)
-        {
-            NotifyTip(exception.Message, info: false);
-        }
-        catch (Exception exception)
-        {
-            Log.Error(exception, "Unhandled Update error");
-            NotifyTip(exception.Message, info: false);
-        }
-        finally
-        {
-            NewVersionLabel.Visible = false;
-            NewVersionLabel.Enabled = true;
-        }
     }
 
     private void AboutToolStripButton_Click(object sender, EventArgs e)
@@ -618,8 +548,7 @@ public partial class MainForm : Form
         if (oldSettings.DetectionTick != Global.Settings.DetectionTick)
             DelayTestHelper.UpdateTick(true);
 
-        if (oldSettings.ProfileCount != Global.Settings.ProfileCount)
-            LoadProfiles();
+
 
         Show();
     }
@@ -649,7 +578,37 @@ public partial class MainForm : Form
 
     private void ServerComboBox_SelectionChangeCommitted(object sender, EventArgs o)
     {
+        if (!IsWaiting())
+        {
+            RestoreRunningServer();
+            return;
+        }
         Global.Settings.ServerComboBoxSelectedIndex = ServerComboBox.SelectedIndex;
+    }
+
+    private Server? _runningServer;
+    private bool _restoringServer;
+
+    private void RestoreRunningServer()
+    {
+        if (_restoringServer || IsWaiting() || _runningServer == null ||
+            ReferenceEquals(ServerComboBox.SelectedItem, _runningServer))
+            return;
+        _restoringServer = true;
+        try { ServerComboBox.SelectedItem = _runningServer; }
+        finally { _restoringServer = false; }
+    }
+
+    private async void ServerComboBox_DropDown(object? sender, EventArgs e)
+    {
+        if (State != State.Started)
+            return;
+        await DelayTestHelper.PerformTestAsync(true);
+        if (!IsDisposed)
+        {
+            ServerComboBox.Refresh();
+            ServerComboBox.InvalidateDropDown();
+        }
     }
 
     private async void EditServerPictureBox_Click(object sender, EventArgs e)
@@ -826,150 +785,276 @@ public partial class MainForm : Form
 
     #region Profile
 
-    private int _configurationGroupBoxHeight;
-    private int _profileConfigurationHeight;
+    private const int ProfileColumns = 4;
     private int _profileGroupBoxPaddingHeight;
     private int _profileTableHeight;
+    private Panel _profileScrollPanel = null!;
+    private bool _profileActivating;
+    private bool _profileBatchMode;
+    private readonly HashSet<Profile> _selectedProfiles = new();
+    private Button _addProfileButton = null!;
+    private Button _batchDeleteButton = null!;
+    private Button _selectAllProfilesButton = null!;
+    private Button _cancelBatchButton = null!;
+    private ToolTip _profileToolbarTips = null!;
 
-    private void LoadProfiles()
+    private int ScaleProfilePixel(int value) => Math.Max(1, (int)Math.Round(value * DeviceDpi / 96d));
+
+    private Button CreateProfileHeaderButton(string name, string text) => new()
     {
-        // Clear
-        foreach (var button in ProfileTable.Controls)
-            ((Button)button).Dispose();
+        Name = name, Text = text, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        MinimumSize = new Size(ScaleProfilePixel(28), ScaleProfilePixel(26)),
+        Margin = new Padding(0, ScaleProfilePixel(2), ScaleProfilePixel(4), ScaleProfilePixel(2)),
+        Anchor = AnchorStyles.Left, TextAlign = ContentAlignment.MiddleCenter,
+        UseVisualStyleBackColor = true
+    };
 
-        ProfileTable.Controls.Clear();
-        ProfileTable.ColumnStyles.Clear();
-        ProfileTable.RowStyles.Clear();
+    private void UpdateProfileToolbar()
+    {
+        if (_addProfileButton == null)
+            return;
+        var count = Global.Settings.Profiles.Count;
+        _addProfileButton.AccessibleName = i18N.Translate("Add profile");
+        _profileToolbarTips.SetToolTip(_addProfileButton, _addProfileButton.AccessibleName);
+        _addProfileButton.Enabled = !_profileBatchMode;
+        _batchDeleteButton.Text = _profileBatchMode ? $"\u00d7 ({_selectedProfiles.Count})" : "\u00d7";
+        _batchDeleteButton.AccessibleName = _profileBatchMode
+            ? string.Format(i18N.Translate("Delete selected ({0})"), _selectedProfiles.Count)
+            : i18N.Translate("Batch delete");
+        _profileToolbarTips.SetToolTip(_batchDeleteButton, _batchDeleteButton.AccessibleName);
+        _batchDeleteButton.Enabled = _profileBatchMode ? _selectedProfiles.Count > 0 : count > 0;
+        _selectAllProfilesButton.Text = i18N.Translate(_selectedProfiles.Count == count && count > 0 ? "Deselect all" : "Select all");
+        _selectAllProfilesButton.Visible = _profileBatchMode;
+        _cancelBatchButton.Text = i18N.Translate("Cancel");
+        _cancelBatchButton.Visible = _profileBatchMode;
+    }
 
-        var profileCount = Global.Settings.ProfileCount;
-        if (profileCount == 0)
-        {
-            // Hide Profile GroupBox, Change window size
-            configLayoutPanel.RowStyles[2].SizeType = SizeType.Percent;
-            configLayoutPanel.RowStyles[2].Height = 0;
-            ProfileGroupBox.Visible = false;
+    private void SetProfileBatchMode(bool enabled)
+    {
+        if (enabled && (!CanEditProfiles || Global.Settings.Profiles.Count == 0))
+            return;
+        _profileBatchMode = enabled;
+        _selectedProfiles.Clear();
+        LoadProfiles();
+    }
 
-            ConfigurationGroupBox.Height = _configurationGroupBoxHeight - _profileConfigurationHeight;
-        }
+    private void ToggleAllProfileSelection()
+    {
+        if (!CanEditProfiles || !_profileBatchMode)
+            return;
+        var selectAll = _selectedProfiles.Count != Global.Settings.Profiles.Count;
+        _selectedProfiles.Clear();
+        if (selectAll)
+            _selectedProfiles.UnionWith(Global.Settings.Profiles);
+        foreach (var tile in ProfileTable.Controls.OfType<ProfileTile>())
+            tile.SetBatchSelection(true, tile.Tag is Profile profile && _selectedProfiles.Contains(profile));
+        UpdateProfileToolbar();
+    }
+
+    private void UpdateProfileSelection(Profile profile, bool selected)
+    {
+        if (!_profileBatchMode || !Global.Settings.Profiles.Contains(profile))
+            return;
+        if (selected)
+            _selectedProfiles.Add(profile);
         else
+            _selectedProfiles.Remove(profile);
+        UpdateProfileToolbar();
+    }
+
+    private async Task BatchDeleteProfilesAsync()
+    {
+        if (!CanEditProfiles)
+            return;
+        if (!_profileBatchMode)
         {
-            // Load Profiles
+            SetProfileBatchMode(true);
+            return;
+        }
+        var selected = Global.Settings.Profiles.Where(_selectedProfiles.Contains).ToArray();
+        if (selected.Length == 0)
+            return;
+        if (MessageBoxX.Show(string.Format(i18N.Translate("Delete {0} selected profiles?"), selected.Length),
+            confirm: true, owner: this) != DialogResult.OK)
+            return;
+        RemoveSelectedProfiles(selected);
+        await Configuration.SaveAsync();
+    }
 
-            if (Global.Settings.ProfileTableColumnCount == 0)
-                Global.Settings.ProfileTableColumnCount = 5;
+    private void RemoveSelectedProfiles(Profile[] selected)
+    {
+        var toRemove = selected.ToHashSet();
+        Global.Settings.Profiles.RemoveAll(toRemove.Contains);
+        SetProfileBatchMode(false);
+    }
 
-            var columnCount = Global.Settings.ProfileTableColumnCount;
+    private bool CanEditProfiles => !_profileActivating && (State is State.Waiting or State.Stopped or State.Started);
 
-            ProfileTable.ColumnCount = profileCount >= columnCount ? columnCount : profileCount;
-            ProfileTable.RowCount = (int)Math.Ceiling(profileCount / (float)columnCount);
+    private void LoadProfiles(bool revealNew = false)
+    {
+        var scrollY = -_profileScrollPanel.AutoScrollPosition.Y;
+        _profileScrollPanel.SuspendLayout();
+        ProfileTable.SuspendLayout();
+        try
+        {
+            foreach (Control control in ProfileTable.Controls.Cast<Control>().ToArray())
+                control.Dispose();
+            ProfileTable.Controls.Clear();
+            ProfileTable.ColumnStyles.Clear();
+            ProfileTable.RowStyles.Clear();
 
-            for (var i = 0; i < profileCount; ++i)
+            var profiles = Global.Settings.Profiles.OrderBy(p => p.Index).ToList();
+            _selectedProfiles.IntersectWith(profiles);
+            if (profiles.Count == 0)
+                _profileBatchMode = false;
+            for (var i = 0; i < profiles.Count; i++)
+                profiles[i].Index = i;
+
+            var rows = Math.Max(1, (profiles.Count + ProfileColumns - 1) / ProfileColumns);
+            ProfileTable.ColumnCount = ProfileColumns;
+            ProfileTable.RowCount = rows;
+            for (var i = 0; i < ProfileColumns; i++)
+                ProfileTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / ProfileColumns));
+            for (var i = 0; i < rows; i++)
+                ProfileTable.RowStyles.Add(new RowStyle(SizeType.Absolute, _profileTableHeight));
+
+            for (var i = 0; i < profiles.Count; i++)
             {
-                var profile = Global.Settings.Profiles.SingleOrDefault(p => p.Index == i);
-                var b = new Button
-                {
-                    Dock = DockStyle.Fill,
-                    Text = profile?.ProfileName ?? i18N.Translate("None"),
-                    Tag = profile
-                };
-
-                b.Click += ProfileButton_Click;
-                ProfileTable.Controls.Add(b, i % columnCount, i / columnCount);
+                var profile = profiles[i];
+                var tile = new ProfileTile(profile.ProfileName) { Tag = profile };
+                tile.SetBatchSelection(_profileBatchMode, _selectedProfiles.Contains(profile));
+                tile.SelectionChanged += (_, _) => UpdateProfileSelection(profile, tile.IsSelected);
+                tile.ActivateRequested += (_, _) => RunProfileActionAsync(() => ActivateProfileAsync(profile)).Forget();
+                tile.DeleteRequested += (_, _) => RunProfileActionAsync(() => DeleteProfileAsync(profile)).Forget();
+                tile.RenameRequested += (_, _) => RunProfileActionAsync(() => RenameProfileAsync(profile)).Forget();
+                ProfileTable.Controls.Add(tile, i % ProfileColumns, i / ProfileColumns);
             }
 
-            // equal column
-            for (var i = 1; i <= ProfileTable.RowCount; i++)
-                ProfileTable.RowStyles.Add(new RowStyle(SizeType.Percent, 1));
+            var contentHeight = profiles.Count == 0 ? ScaleProfilePixel(8) : rows * _profileTableHeight;
+            var viewportHeight = profiles.Count == 0 ? ScaleProfilePixel(8) : Math.Min(rows, 2) * _profileTableHeight;
+            ProfileGroupBox.Height = viewportHeight + _profileGroupBoxPaddingHeight;
+            _profileScrollPanel.AutoScrollPosition = Point.Empty;
+            ProfileTable.Location = Point.Empty;
+            ProfileTable.Size = new Size(Math.Max(1, ProfileGroupBox.DisplayRectangle.Width -
+                SystemInformation.VerticalScrollBarWidth - 2), contentHeight);
+            _profileScrollPanel.AutoScrollMinSize = new Size(0, ProfileTable.Height);
+        }
+        finally
+        {
+            ProfileTable.ResumeLayout(true);
+            _profileScrollPanel.ResumeLayout(true);
+            flowLayoutPanel1.PerformLayout();
+            PerformLayout();
+        }
+        _profileScrollPanel.AutoScrollPosition = new Point(0, revealNew ? ProfileTable.Height : scrollY);
+        UpdateProfileToolbar();
+    }
 
-            for (var i = 1; i <= ProfileTable.ColumnCount; i++)
-                ProfileTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 1));
-
-            configLayoutPanel.RowStyles[2].SizeType = SizeType.AutoSize;
-            ProfileGroupBox.Visible = true;
-            ProfileGroupBox.Height = ProfileTable.RowCount * _profileTableHeight + _profileGroupBoxPaddingHeight;
-            ConfigurationGroupBox.Height = _configurationGroupBoxHeight;
+    private async Task RunProfileActionAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception exception)
+        {
+            Log.Error(exception, "Profile operation failed");
+            MessageBoxX.Show(exception.Message, LogLevel.ERROR);
         }
     }
 
-    private async void ProfileButton_Click([NotNull] object? sender, EventArgs? e)
+    private async Task AddProfileAsync()
     {
-        if (sender == null)
-            throw new InvalidOperationException();
-
-        var button = (Button)sender;
-        var profile = (Profile?)button.Tag;
-        var index = ProfileTable.Controls.IndexOf(button);
-
-        switch (ModifierKeys)
+        if (!CanEditProfiles || _profileBatchMode)
+            return;
+        if (ServerComboBox.SelectedItem is not Server server)
         {
-            case Keys.Control:
-                // Save Profile
-                if (ServerComboBox.SelectedItem is not Server server)
-                {
-                    MessageBoxX.Show(i18N.Translate("Please select a server first"));
-                    return;
-                }
-
-                if (ModeComboBox.SelectedItem is not Mode mode)
-                {
-                    MessageBoxX.Show(i18N.Translate("Please select a mode first"));
-                    return;
-                }
-
-                var name = ProfileNameText.Text;
-
-                Global.Settings.Profiles.RemoveAll(p => p.Index == index);
-                profile = new Profile(server, mode, name, index);
-                Global.Settings.Profiles.Add(profile);
-                button.Tag = profile;
-                button.Text = profile.ProfileName;
-
-                ProfileNameText.Clear();
-                return;
-            case Keys.Shift:
-                // Delete Profile
-                if (profile == null)
-                    return;
-
-                Global.Settings.Profiles.Remove(profile);
-                button.Tag = null;
-                button.Text = i18N.Translate("None");
-                return;
+            MessageBoxX.Show(i18N.Translate("Please select a server first"));
+            return;
         }
-
-        // Activate Profile
-
-        if (profile == null)
+        if (ModeComboBox.SelectedItem is not Mode mode)
         {
-            MessageBoxX.Show(i18N.Translate("No saved profile here. Save a profile first by Ctrl+Click on the button"));
+            MessageBoxX.Show(i18N.Translate("Please select a mode first"));
             return;
         }
 
+        var name = ProfileNameText.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+            name = string.IsNullOrWhiteSpace(server.Remark) ? server.Hostname : server.Remark;
+        Global.Settings.Profiles.Add(new Profile(server, mode, name, Global.Settings.Profiles.Count));
+        ProfileNameText.Clear();
+        LoadProfiles(revealNew: true);
+        await Configuration.SaveAsync();
+    }
+
+    private async Task DeleteProfileAsync(Profile profile)
+    {
+        if (!CanEditProfiles || _profileBatchMode)
+            return;
+        if (MessageBoxX.Show(string.Format(i18N.Translate("Delete profile {0}?"), profile.ProfileName),
+            confirm: true, owner: this) != DialogResult.OK)
+            return;
+        Global.Settings.Profiles.Remove(profile);
+        LoadProfiles();
+        await Configuration.SaveAsync();
+    }
+
+    private async Task RenameProfileAsync(Profile profile)
+    {
+        if (!CanEditProfiles || _profileBatchMode)
+            return;
+        using var dialog = new Form
+        {
+            Text = i18N.Translate("Rename profile"), FormBorderStyle = FormBorderStyle.FixedDialog,
+            StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false,
+            ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = Font
+        };
+        var layout = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Padding = new Padding(10), ColumnCount = 2 };
+        var name = new TextBox { Text = profile.ProfileName, Width = 300 };
+        var ok = new Button { Text = i18N.Translate("OK"), DialogResult = DialogResult.OK, AutoSize = true };
+        var cancel = new Button { Text = i18N.Translate("Cancel"), DialogResult = DialogResult.Cancel, AutoSize = true };
+        layout.Controls.Add(name, 0, 0);
+        layout.SetColumnSpan(name, 2);
+        layout.Controls.Add(ok, 0, 1);
+        layout.Controls.Add(cancel, 1, 1);
+        dialog.Controls.Add(layout);
+        dialog.AcceptButton = ok;
+        dialog.CancelButton = cancel;
+        dialog.Shown += (_, _) => { name.Focus(); name.SelectAll(); };
+        if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(name.Text))
+            return;
+        profile.ProfileName = name.Text.Trim();
+        LoadProfiles();
+        await Configuration.SaveAsync();
+    }
+
+    private async Task ActivateProfileAsync(Profile profile)
+    {
+        if (!CanEditProfiles || _profileBatchMode)
+            return;
+        _profileActivating = true;
         try
         {
-            ProfileNameText.Text = profile.ProfileName;
-
-            var server = ServerComboBox.Items.Cast<Server>().FirstOrDefault(s => s.Remark.Equals(profile.ServerRemark));
-            var mode = ModeComboBox.Items.Cast<Mode>().FirstOrDefault(m => m.Remark.Any(s => s.Value.Equals(profile.ModeRemark)));
-
+            var server = ServerComboBox.Items.Cast<Server>().FirstOrDefault(profile.MatchesServer);
+            var mode = ModeComboBox.Items.Cast<Mode>().FirstOrDefault(profile.MatchesMode);
             if (server == null)
                 throw new MessageException("Server not found.");
-
             if (mode == null)
                 throw new MessageException("Mode not found.");
 
-            // set active server and mode
+            await StopAsync();
+            ProfileNameText.Text = profile.ProfileName;
             ServerComboBox.SelectedItem = server;
             ModeComboBox.SelectedItem = mode;
+            Global.Settings.ServerComboBoxSelectedIndex = ServerComboBox.SelectedIndex;
+            Global.Settings.ModeComboBoxSelectedIndex = Global.Modes.IndexOf(mode);
+            ControlButton.PerformClick();
         }
         catch (MessageException exception)
         {
             MessageBoxX.Show(exception.Message, LogLevel.ERROR);
-            return;
         }
-
-        await StopAsync();
-        ControlButton.PerformClick();
+        finally { _profileActivating = false; }
     }
 
     #endregion
@@ -996,6 +1081,10 @@ public partial class MainForm : Form
                     SubscriptionToolStripMenuItem.Enabled = UninstallServiceToolStripMenuItem.Enabled = enabled;
             }
 
+            if (value == State.Starting && ServerComboBox.SelectedItem is Server selected)
+                _runningServer = selected;
+            else if (IsWaiting(value))
+                _runningServer = null;
             _state = value;
 
             DelayTestHelper.Enabled = IsWaiting(_state);
@@ -1018,6 +1107,7 @@ public partial class MainForm : Form
                 case State.Started:
                     ControlButton.Enabled = true;
                     ControlButton.Text = i18N.Translate("Stop");
+                    ServerComboBox.Enabled = true;
 
                     ProfileGroupBox.Enabled = true;
 
@@ -1027,6 +1117,7 @@ public partial class MainForm : Form
                     ControlButton.Text = "...";
 
                     ProfileGroupBox.Enabled = false;
+                    ServerComboBox.Enabled = false;
                     BandwidthState(false);
                     ConnectivityStatusVisible(false);
                     break;
@@ -1360,33 +1451,6 @@ public partial class MainForm : Form
             // 如果勾选了关闭时退出，自动点击退出按钮
             else
                 Exit();
-        }
-    }
-
-    #endregion
-
-    #region Updater
-
-    private async Task CheckUpdateAsync()
-    {
-        try
-        {
-            UpdateChecker.NewVersionFound += OnUpdateCheckerOnNewVersionFound;
-            await UpdateChecker.CheckAsync(Global.Settings.CheckBetaUpdate);
-            if (Flags.AlwaysShowNewVersionFound)
-                OnUpdateCheckerOnNewVersionFound(null!, null!);
-        }
-        finally
-        {
-            UpdateChecker.NewVersionFound -= OnUpdateCheckerOnNewVersionFound;
-        }
-
-        void OnUpdateCheckerOnNewVersionFound(object? o, EventArgs? eventArgs)
-        {
-            NotifyTip($"{i18N.Translate(@"New version available", ": ")}{UpdateChecker.LatestVersionNumber}");
-            NewVersionLabel.Text = i18N.Translate("New version available");
-            NewVersionLabel.Enabled = true;
-            NewVersionLabel.Visible = true;
         }
     }
 

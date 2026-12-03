@@ -80,7 +80,8 @@ public static class Configuration
 
     private static void CheckSetting(Setting settings)
     {
-        settings.Profiles.RemoveAll(p => p.ServerRemark == string.Empty || p.ModeRemark == string.Empty);
+        settings.Profiles.RemoveAll(p => (string.IsNullOrEmpty(p.ServerHostname) && string.IsNullOrEmpty(p.ServerRemark)) ||
+            (string.IsNullOrEmpty(p.ModeFileName) && string.IsNullOrEmpty(p.ModeRemark)));
 
         if (settings.Profiles.Any(p => settings.Profiles.Any(p1 => p1 != p && p1.Index == p.Index)))
             for (var i = 0; i < settings.Profiles.Count; i++)
@@ -95,9 +96,6 @@ public static class Configuration
     /// </summary>
     public static async Task SaveAsync()
     {
-        if (_lock.IsWriteLockHeld)
-            return;
-
         try
         {
             await using var _ = await _lock.WriteLockAsync();

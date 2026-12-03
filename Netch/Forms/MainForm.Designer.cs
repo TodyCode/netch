@@ -46,12 +46,9 @@
             this.UninstallServiceToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.RemoveNetchFirewallRulesToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.HelpToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.CheckForUpdateToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.FAQToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.ForceExitToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.AboutToolStripButton = new System.Windows.Forms.ToolStripButton();
-            this.NewVersionLabel = new System.Windows.Forms.ToolStripLabel();
-            this.VersionLabel = new System.Windows.Forms.ToolStripLabel();
             this.ConfigurationGroupBox = new System.Windows.Forms.GroupBox();
             this.configLayoutPanel = new System.Windows.Forms.TableLayoutPanel();
             this.ProfileLabel = new System.Windows.Forms.Label();
@@ -116,9 +113,7 @@
             this.OptionsToolStripMenuItem,
             this.HelpToolStripMenuItem,
             this.ForceExitToolStripMenuItem,
-            this.AboutToolStripButton,
-            this.NewVersionLabel,
-            this.VersionLabel});
+            this.AboutToolStripButton});
             this.MenuStrip.Location = new System.Drawing.Point(0, 0);
             this.MenuStrip.Name = "MenuStrip";
             this.MenuStrip.RenderMode = System.Windows.Forms.ToolStripRenderMode.Professional;
@@ -248,20 +243,12 @@
             // HelpToolStripMenuItem
             // 
             this.HelpToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.CheckForUpdateToolStripMenuItem,
             this.FAQToolStripMenuItem});
             this.HelpToolStripMenuItem.Margin = new System.Windows.Forms.Padding(0, 0, 0, 1);
             this.HelpToolStripMenuItem.Name = "HelpToolStripMenuItem";
             this.HelpToolStripMenuItem.Size = new System.Drawing.Size(47, 21);
             this.HelpToolStripMenuItem.Text = "Help";
-            // 
-            // CheckForUpdateToolStripMenuItem
-            // 
-            this.CheckForUpdateToolStripMenuItem.Name = "CheckForUpdateToolStripMenuItem";
-            this.CheckForUpdateToolStripMenuItem.Size = new System.Drawing.Size(177, 22);
-            this.CheckForUpdateToolStripMenuItem.Text = "Check for update";
-            this.CheckForUpdateToolStripMenuItem.Click += new System.EventHandler(this.CheckForUpdatesToolStripMenuItem_Click);
-            // 
+            //
             // FAQToolStripMenuItem
             // 
             this.FAQToolStripMenuItem.Name = "FAQToolStripMenuItem";
@@ -285,33 +272,7 @@
             this.AboutToolStripButton.Size = new System.Drawing.Size(47, 21);
             this.AboutToolStripButton.Text = "About";
             this.AboutToolStripButton.Click += new System.EventHandler(this.AboutToolStripButton_Click);
-            // 
-            // NewVersionLabel
-            // 
-            this.NewVersionLabel.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
-            this.NewVersionLabel.BackColor = System.Drawing.Color.Transparent;
-            this.NewVersionLabel.ForeColor = System.Drawing.Color.Red;
-            this.NewVersionLabel.IsLink = true;
-            this.NewVersionLabel.LinkBehavior = System.Windows.Forms.LinkBehavior.NeverUnderline;
-            this.NewVersionLabel.LinkColor = System.Drawing.Color.Red;
-            this.NewVersionLabel.Name = "NewVersionLabel";
-            this.NewVersionLabel.Size = new System.Drawing.Size(135, 19);
-            this.NewVersionLabel.Text = "New version available";
-            this.NewVersionLabel.Visible = false;
-            this.NewVersionLabel.Click += new System.EventHandler(this.NewVersionLabel_Click);
-            // 
-            // VersionLabel
-            // 
-            this.VersionLabel.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
-            this.VersionLabel.BackColor = System.Drawing.Color.Transparent;
-            this.VersionLabel.ForeColor = System.Drawing.Color.Red;
-            this.VersionLabel.IsLink = true;
-            this.VersionLabel.LinkBehavior = System.Windows.Forms.LinkBehavior.NeverUnderline;
-            this.VersionLabel.Name = "VersionLabel";
-            this.VersionLabel.Size = new System.Drawing.Size(26, 19);
-            this.VersionLabel.Text = "xxx";
-            this.VersionLabel.Click += new System.EventHandler(this.VersionLabel_Click);
-            // 
+            //
             // ConfigurationGroupBox
             // 
             this.ConfigurationGroupBox.Controls.Add(this.configLayoutPanel);
@@ -785,7 +746,6 @@
         private System.Windows.Forms.Label ProfileLabel;
         private System.Windows.Forms.TextBox ProfileNameText;
         private System.Windows.Forms.TableLayoutPanel ProfileTable;
-        private System.Windows.Forms.ToolStripMenuItem CheckForUpdateToolStripMenuItem;
         private System.Windows.Forms.ComboBox ServerComboBox;
         private System.Windows.Forms.Label ServerLabel;
         private System.Windows.Forms.ToolStripMenuItem ServerToolStripMenuItem;
@@ -801,8 +761,6 @@
         private System.Windows.Forms.ToolStripMenuItem UpdateServersToolStripMenuItem;
         private System.Windows.Forms.ToolStripStatusLabel UploadSpeedLabel;
         private System.Windows.Forms.ToolStripStatusLabel UsedBandwidthLabel;
-        private System.Windows.Forms.ToolStripLabel NewVersionLabel;
-        private System.Windows.Forms.ToolStripLabel VersionLabel;
         private System.Windows.Forms.ToolStripStatusLabel NatTypeStatusLightLabel;
         private System.Windows.Forms.ToolStripStatusLabel blankToolStripStatusLabel;
         private System.Windows.Forms.ToolStripMenuItem FAQToolStripMenuItem;

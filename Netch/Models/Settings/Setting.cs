@@ -24,7 +24,7 @@ public class Setting
     /// <summary>
     ///     是否打开软件时检查更新
     /// </summary>
-    public bool CheckUpdateWhenOpened { get; set; } = true;
+    public bool CheckUpdateWhenOpened { get; set; } = false;
 
     /// <summary>
     ///     测试所有服务器心跳/秒
@@ -64,7 +64,7 @@ public class Setting
     /// <summary>
     ///     快捷配置数量
     /// </summary>
-    public int ProfileCount { get; set; } = 4;
+    public int ProfileCount { get; set; } = 0;
 
     /// <summary>
     ///     已保存的快捷配置
@@ -74,7 +74,7 @@ public class Setting
     /// <summary>
     ///     配置最大列数
     /// </summary>
-    public byte ProfileTableColumnCount { get; set; } = 5;
+    public byte ProfileTableColumnCount { get; set; } = 4;
 
     /// <summary>
     ///     网页请求超时 毫秒
