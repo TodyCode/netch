@@ -256,10 +256,9 @@ public partial class MainForm : Form
             server.Group = Constants.DefaultGroup;
 
         Global.Settings.Server.AddRange(servers);
-        NotifyTip(i18N.TranslateFormat("Import {0} server(s) form Clipboard", servers.Count));
-
         LoadServers();
-        await Configuration.SaveAsync();
+        if (await Configuration.SaveAsync())
+            NotifyTip(i18N.TranslateFormat("Import {0} server(s) form Clipboard", servers.Count));
     }
 
     private async void AddServerToolStripMenuItem_Click([NotNull] object? sender, EventArgs? e)
@@ -346,8 +345,10 @@ public partial class MainForm : Form
             await SubscriptionUtil.UpdateServersAsync();
 
             LoadServers();
-            await Configuration.SaveAsync();
-            StatusText(i18N.Translate("Servers updated"));
+            if (await Configuration.SaveAsync())
+                StatusText(i18N.Translate("Servers updated"));
+            else
+                StatusText();
         }
         catch (Exception e)
         {
@@ -1408,12 +1409,16 @@ public partial class MainForm : Form
         return;
     }
 
+    // A failed save must not silently discard the in-memory configuration on exit.
+    if (saveConfiguration && !await Configuration.SaveAsync())
+    {
+        ShowMainFormToolStripButton.PerformClick();
+        return;
+    }
+
     // State = State.Terminating;
     NotifyIcon.Visible = false;
     Hide();
-
-    if (saveConfiguration)
-        await Configuration.SaveAsync();
 
     foreach (var file in new[] { Constants.TempConfig, Constants.TempRouteFile })
         if (File.Exists(file))

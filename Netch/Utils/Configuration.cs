@@ -1,130 +1,33 @@
-﻿using System.Text.Json;
-using System.Text.Json.Serialization;
-using Microsoft.VisualStudio.Threading;
-using Netch.JsonConverter;
-using Netch.Models;
+﻿using Netch.Enums;
+using Netch.Forms;
 
 namespace Netch.Utils;
 
 public static class Configuration
 {
-    /// <summary>
-    ///     数据目录
-    /// </summary>
     public static string DataDirectoryFullName => Path.Combine(Global.NetchDir, "data");
-
-    public static string FileFullName => Path.Combine(DataDirectoryFullName, FileName);
-
-    private static string BackupFileFullName => Path.Combine(DataDirectoryFullName, BackupFileName);
-
-    private const string FileName = "settings.json";
-
-    private const string BackupFileName = "settings.json.bak";
-
-    private static readonly AsyncReaderWriterLock _lock = new(null);
-
-    private static readonly JsonSerializerOptions JsonSerializerOptions = Global.NewCustomJsonSerializerOptions();
-
-    static Configuration()
-    {
-        JsonSerializerOptions.Converters.Add(new ServerConverterWithTypeDiscriminator());
-        JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-    }
+    public static string FileFullName => Store.FilePath;
+    private static readonly ConfigurationStore Store = new(DataDirectoryFullName);
 
     public static async Task LoadAsync()
     {
-        try
-        {
-            if (!File.Exists(FileFullName))
-            {
-                await SaveAsync();
-                return;
-            }
-
-            await using var _ = await _lock.ReadLockAsync();
-
-            if (await LoadCoreAsync(FileFullName))
-                return;
-
-            Log.Information("Load backup configuration \"{FileName}\"", BackupFileFullName);
-            await LoadCoreAsync(BackupFileFullName);
-        }
-        catch (Exception e)
-        {
-            Log.Error(e, "Load configuration failed");
-            Environment.Exit(-1);
-        }
+        Global.Settings = await Store.LoadAsync();
     }
 
-    private static async ValueTask<bool> LoadCoreAsync(string filename)
+    [Fody.ConfigureAwait(true)]
+    public static async Task<bool> SaveAsync()
     {
         try
         {
-            Setting settings;
-
-            await using (var fs = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true))
-            {
-                settings = (await JsonSerializer.DeserializeAsync<Setting>(fs, JsonSerializerOptions))!;
-            }
-
-            CheckSetting(settings);
-            Global.Settings = settings;
+            await Store.SaveAsync(Global.Settings);
             return true;
         }
-        catch (Exception e)
+        catch (Exception ex)
         {
-            Log.Error(e, "Load configuration file \"{FileName}\" error ", filename);
+            Log.Error(ex, "Save Configuration error: {FileName}", FileFullName);
+            MessageBoxX.Show(i18N.Translate("Configuration save failed. Changes are still in memory. Check the log and retry.") +
+                "\n" + FileFullName, LogLevel.ERROR);
             return false;
-        }
-    }
-
-    private static void CheckSetting(Setting settings)
-    {
-        settings.Profiles.RemoveAll(p => (string.IsNullOrEmpty(p.ServerHostname) && string.IsNullOrEmpty(p.ServerRemark)) ||
-            (string.IsNullOrEmpty(p.ModeFileName) && string.IsNullOrEmpty(p.ModeRemark)));
-
-        if (settings.Profiles.Any(p => settings.Profiles.Any(p1 => p1 != p && p1.Index == p.Index)))
-            for (var i = 0; i < settings.Profiles.Count; i++)
-                settings.Profiles[i].Index = i;
-
-        settings.AioDNS.ChinaDNS = DnsUtils.AppendPort(settings.AioDNS.ChinaDNS);
-        settings.AioDNS.OtherDNS = DnsUtils.AppendPort(settings.AioDNS.OtherDNS);
-    }
-
-    /// <summary>
-    ///     保存配置
-    /// </summary>
-    public static async Task SaveAsync()
-    {
-        try
-        {
-            await using var _ = await _lock.WriteLockAsync();
-            Log.Verbose("Save Configuration");
-
-            if (!Directory.Exists(DataDirectoryFullName))
-                Directory.CreateDirectory(DataDirectoryFullName);
-
-            var tempFile = Path.Combine(DataDirectoryFullName, FileFullName + ".tmp");
-            await using (var fileStream = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.None, 4096, true))
-            {
-                await JsonSerializer.SerializeAsync(fileStream, Global.Settings, JsonSerializerOptions);
-            }
-
-            await EnsureConfigFileExistsAsync();
-
-            File.Replace(tempFile, FileFullName, BackupFileFullName);
-        }
-        catch (Exception e)
-        {
-            Log.Error(e, "Save Configuration error");
-        }
-    }
-
-    private static async ValueTask EnsureConfigFileExistsAsync()
-    {
-        if (!File.Exists(FileFullName))
-        {
-            await using var fs = new FileStream(FileFullName, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 4096, true);
         }
     }
 }

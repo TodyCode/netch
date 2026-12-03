@@ -59,9 +59,6 @@ public static class Program
             if (!Directory.Exists(item))
                 Directory.CreateDirectory(item);
 
-        // load configuration
-        Configuration.LoadAsync().Wait();
-
         // check if the program is already running
         if (!SingleInstance.TryStartSingleInstance())
         {
@@ -87,6 +84,22 @@ public static class Program
         InitConsole();
 
         CreateLogger();
+
+        // Initialize logging before reading settings; never start with empty defaults after a load failure.
+        try
+        {
+            Configuration.LoadAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Load configuration failed: {FileName}", Configuration.FileFullName);
+            i18N.Load("System");
+            MessageBoxX.Show(i18N.Translate("Configuration could not be loaded. Existing files were preserved. See the log for details.") +
+                "\n" + Configuration.FileFullName, LogLevel.ERROR);
+            Log.CloseAndFlush();
+            Environment.ExitCode = -1;
+            return;
+        }
 
         // load i18n
         i18N.Load(Global.Settings.Language);
