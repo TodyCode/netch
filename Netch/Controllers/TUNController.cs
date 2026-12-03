@@ -161,7 +161,7 @@ namespace Netch.Controllers
 
             var tunNetworkInterface = NetworkInterfaceUtils.Get(_tun.InterfaceIndex);
             // Server Address
-            if (_serverRemoteAddress != null)
+            if (_serverRemoteAddress?.AddressFamily == AddressFamily.InterNetwork)
                 RouteUtils.CreateRoute(_outbound.FillTemplate(_serverRemoteAddress.ToString(), 32));
 
             // Global Bypass IPs
@@ -194,7 +194,7 @@ namespace Netch.Controllers
 
         private void ClearRouteTable()
         {
-            if (_serverRemoteAddress != null)
+            if (_serverRemoteAddress?.AddressFamily == AddressFamily.InterNetwork)
                 RouteUtils.DeleteRoute(_outbound.FillTemplate(_serverRemoteAddress.ToString(), 32));
 
             if (_outbound.Gateway != null)

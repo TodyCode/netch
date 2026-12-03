@@ -29,7 +29,7 @@ public static class MainController
 
         Log.Information("Start MainController: {Server} {Mode}", $"{server.Type}", $"[{(int)mode.Type}]{mode.i18NRemark}");
 
-        if (await DnsUtils.LookupAsync(server.Hostname) == null)
+        if (await server.ResolveAddressAsync() == null)
             throw new MessageException(i18N.Translate("Lookup Server hostname failed"));
 
         // TODO Disable NAT Type Test setting

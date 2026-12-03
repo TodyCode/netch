@@ -10,6 +10,8 @@ public class Hysteria2Form : ServerForm
     {
         server ??= new Hysteria2Server();
         Server = server;
+        CreateComboBox("IPVersion", "IP Version", Enum.GetNames<Hysteria2IPVersion>().ToList(),
+            s => server.IPVersion = Enum.Parse<Hysteria2IPVersion>(s), server.IPVersion.ToString());
         CreateTextBox("Auth", "Auth Password", s => true, s => server.Auth = s, server.Auth);
         CreateTextBox("Sni", "SNI", s => true, s => server.Sni = s, server.Sni);
         CreateCheckBox("Insecure", "Insecure (Skip Cert Verify)", s => server.Insecure = s, server.Insecure);
@@ -18,6 +20,10 @@ public class Hysteria2Form : ServerForm
         CreateTextBox("Up", "Up Bandwidth (e.g. 100 mbps)", s => true, s => server.Up = s, server.Up);
         CreateTextBox("Down", "Down Bandwidth (e.g. 100 mbps)", s => true, s => server.Down = s, server.Down);
     }
+
+    protected override bool IsValidAddress(string address) => EndpointUtils.IsValidHost(address);
+
+    protected override string NormalizeAddress(string address) => EndpointUtils.NormalizeHost(address);
 
     protected override string TypeName { get; } = "Hysteria 2";
 }

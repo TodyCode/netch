@@ -54,7 +54,9 @@ public abstract class Server : ICloneable
     /// <returns>备注</returns>
     public override string ToString()
     {
-        var remark = string.IsNullOrWhiteSpace(Remark) ? $"{Hostname}:{Port}" : Remark;
+        var remark = string.IsNullOrWhiteSpace(Remark)
+            ? (EndpointUtils.IsValidHost(Hostname) && Port != 0 ? EndpointUtils.FormatEndpoint(Hostname, Port) : $"{Hostname}:{Port}")
+            : Remark;
 
         var shortName = ServerHelper.GetUtilByTypeName(Type).ShortName;
 
@@ -62,6 +64,8 @@ public abstract class Server : ICloneable
     }
 
     public abstract string MaskedData();
+
+    public virtual AddressFamily GetAddressFamily() => AddressFamily.Unspecified;
 
     /// <summary>
     ///     测试延迟
@@ -71,7 +75,7 @@ public abstract class Server : ICloneable
     {
         try
         {
-            var destination = await DnsUtils.LookupAsync(Hostname);
+            var destination = await this.ResolveAddressAsync();
             if (destination == null)
                 return Delay = -2;
 
@@ -107,10 +111,15 @@ public abstract class Server : ICloneable
 
 public static class ServerExtension
 {
+    public static Task<System.Net.IPAddress?> ResolveAddressAsync(this Server server, AddressFamily inet = AddressFamily.Unspecified)
+    {
+        return DnsUtils.LookupAsync(server.Hostname, inet == AddressFamily.Unspecified ? server.GetAddressFamily() : inet);
+    }
+
     public static async Task<string> AutoResolveHostnameAsync(this Server server, AddressFamily inet = AddressFamily.Unspecified)
     {
-        // ! MainController cached
-        return (await DnsUtils.LookupAsync(server.Hostname, inet))!.ToString();
+        return (await server.ResolveAddressAsync(inet))?.ToString()
+            ?? throw new MessageException(i18N.Translate("Lookup Server hostname failed"));
     }
 
     public static bool IsInGroup(this Server server)

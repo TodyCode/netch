@@ -1,14 +1,31 @@
 using Netch.Models;
+using System.Net.Sockets;
 
 namespace Netch.Servers;
+
+public enum Hysteria2IPVersion
+{
+    Auto,
+    IPv4,
+    IPv6
+}
 
 public class Hysteria2Server : Server
 {
     public override string Type { get; } = "Hysteria2";
+
+    public Hysteria2IPVersion IPVersion { get; set; } = Hysteria2IPVersion.Auto;
+
+    public override AddressFamily GetAddressFamily() => IPVersion switch
+    {
+        Hysteria2IPVersion.IPv4 => AddressFamily.InterNetwork,
+        Hysteria2IPVersion.IPv6 => AddressFamily.InterNetworkV6,
+        _ => AddressFamily.Unspecified
+    };
     
     public override string MaskedData()
     {
-        return Auth;
+        return $"Auth configured: {!string.IsNullOrEmpty(Auth)}, IP version: {IPVersion}, Insecure: {Insecure}";
     }
 
     /// <summary>

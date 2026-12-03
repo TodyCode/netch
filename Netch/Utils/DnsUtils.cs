@@ -17,6 +17,9 @@ public static class DnsUtils
 
     public static async Task<IPAddress?> LookupAsync(string hostname, AddressFamily inet = AddressFamily.Unspecified, int timeout = 3000)
     {
+        if (EndpointUtils.TryParseLiteral(hostname, out var literal))
+            return inet == AddressFamily.Unspecified || inet == literal.AddressFamily ? literal : null;
+
         using var _ = await Lock.EnterAsync();
         try
         {

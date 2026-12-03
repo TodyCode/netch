@@ -1,6 +1,7 @@
 using System.Web;
 using Netch.Interfaces;
 using Netch.Models;
+using Netch.Utils;
 
 namespace Netch.Servers;
 
@@ -32,11 +33,15 @@ public class Hysteria2Util : IServerUtil
         if (!string.IsNullOrEmpty(server.Obfs)) query.Add($"obfs={HttpUtility.UrlEncode(server.Obfs)}");
         if (!string.IsNullOrEmpty(server.ObfsPassword)) query.Add($"obfs-password={HttpUtility.UrlEncode(server.ObfsPassword)}");
 
+        // Netch-specific URI extension; standard HY2 links default to Auto.
+        if (server.IPVersion != Hysteria2IPVersion.Auto)
+            query.Add($"ip-version={server.IPVersion.ToString().ToLowerInvariant()}");
+
         var qs = string.Join("&", query);
         var auth = string.IsNullOrEmpty(server.Auth) ? "" : $"{HttpUtility.UrlEncode(server.Auth)}@";
         var remark = string.IsNullOrEmpty(server.Remark) ? "" : $"#{HttpUtility.UrlEncode(server.Remark)}";
         
-        return $"hy2://{auth}{server.Hostname}:{server.Port}/?{qs}{remark}";
+        return $"hy2://{auth}{EndpointUtils.FormatEndpoint(server.Hostname, server.Port)}/?{qs}{remark}";
     }
 
     public IServerController GetController()
@@ -75,14 +80,7 @@ public class Hysteria2Util : IServerUtil
             text = text.Substring(text.IndexOf("@") + 1);
         }
 
-        var hostPort = text.Split(':');
-        if (hostPort.Length == 2)
-        {
-            parsed.Hostname = hostPort[0];
-            parsed.Port = ushort.Parse(hostPort[1]);
-        }
-        else
-            throw new FormatException();
+        (parsed.Hostname, parsed.Port) = EndpointUtils.ParseEndpoint(text);
 
         if (!string.IsNullOrEmpty(qs))
         {
@@ -91,6 +89,13 @@ public class Hysteria2Util : IServerUtil
             parsed.Insecure = query.Get("insecure") == "1" || query.Get("insecure") == "true";
             parsed.Obfs = query.Get("obfs") ?? "";
             parsed.ObfsPassword = query.Get("obfs-password") ?? "";
+            parsed.IPVersion = query.Get("ip-version")?.ToLowerInvariant() switch
+            {
+                null or "" or "auto" => Hysteria2IPVersion.Auto,
+                "ipv4" => Hysteria2IPVersion.IPv4,
+                "ipv6" => Hysteria2IPVersion.IPv6,
+                _ => throw new FormatException("Invalid HY2 IP version.")
+            };
         }
 
         return new[] { parsed };
@@ -98,6 +103,6 @@ public class Hysteria2Util : IServerUtil
 
     public bool CheckServer(Server s)
     {
-        return true;
+        return s is Hysteria2Server server && server.Port != 0 && EndpointUtils.IsValidHost(server.Hostname);
     }
 }

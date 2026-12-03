@@ -36,12 +36,16 @@ public abstract class ServerForm : Form
         _checkActions.Add(RemarkTextBox, s => true);
         _saveActions.Add(RemarkTextBox, s => Server.Remark = (string)s);
 
-        _checkActions.Add(AddressTextBox, s => s != string.Empty);
-        _saveActions.Add(AddressTextBox, s => Server.Hostname = (string)s);
+        _checkActions.Add(AddressTextBox, IsValidAddress);
+        _saveActions.Add(AddressTextBox, s => Server.Hostname = NormalizeAddress((string)s));
 
         _checkActions.Add(PortTextBox, s => ushort.TryParse(s, out var port) && port != 0);
         _saveActions.Add(PortTextBox, s => Server.Port = ushort.Parse((string)s));
     }
+
+    protected virtual bool IsValidAddress(string address) => address != string.Empty;
+
+    protected virtual string NormalizeAddress(string address) => address;
 
     protected abstract string TypeName { get; }
 

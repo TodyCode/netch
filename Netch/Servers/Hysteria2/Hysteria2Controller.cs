@@ -44,10 +44,23 @@ public class Hysteria2Controller : IServerController
 
         _guard = new Hysteria2Guard();
         var server = (Hysteria2Server)s;
+        var address = await server.ResolveAddressAsync()
+            ?? throw new MessageException(i18N.Translate("Lookup Server hostname failed"));
+        var config = BuildConfig(server, address, this.LocalAddress(), this.Socks5LocalPort());
+
+        await File.WriteAllTextAsync(Constants.TempConfig, JsonSerializer.Serialize(config, Global.NewCustomJsonSerializerOptions()));
+
+        await _guard.Start(Path.GetFullPath(Constants.TempConfig));
+
+        return new Socks5Server(IPAddress.Loopback.ToString(), this.Socks5LocalPort(), address.ToString());
+    }
+
+    public static Dictionary<string, object> BuildConfig(Hysteria2Server server, IPAddress address, string localAddress, ushort localPort)
+    {
         var config = new Dictionary<string, object>
         {
-            { "server", $"{await server.AutoResolveHostnameAsync()}:{server.Port}" },
-            { "socks5", new { listen = $"{this.LocalAddress()}:{this.Socks5LocalPort()}" } }
+            { "server", EndpointUtils.FormatEndpoint(address.ToString(), server.Port) },
+            { "socks5", new { listen = EndpointUtils.FormatEndpoint(localAddress, localPort) } }
         };
 
         if (!string.IsNullOrWhiteSpace(server.Auth))
@@ -55,6 +68,8 @@ public class Hysteria2Controller : IServerController
 
         var tls = new Dictionary<string, object>();
         if (!string.IsNullOrWhiteSpace(server.Sni)) tls.Add("sni", server.Sni);
+        else if (!EndpointUtils.TryParseLiteral(server.Hostname, out _))
+            tls.Add("sni", EndpointUtils.NormalizeHost(server.Hostname));
         if (server.Insecure) tls.Add("insecure", true);
         if (tls.Count > 0) config.Add("tls", tls);
 
@@ -71,11 +86,7 @@ public class Hysteria2Controller : IServerController
         if (!string.IsNullOrWhiteSpace(server.Down)) bw.Add("down", server.Down);
         if (bw.Count > 0) config.Add("bandwidth", bw);
 
-        await File.WriteAllTextAsync(Constants.TempConfig, JsonSerializer.Serialize(config, Global.NewCustomJsonSerializerOptions()));
-
-        await _guard.Start(Path.GetFullPath(Constants.TempConfig));
-
-        return new Socks5Server(IPAddress.Loopback.ToString(), this.Socks5LocalPort(), server.Hostname);
+        return config;
     }
 
     public Task StopAsync()
